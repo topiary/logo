@@ -17,5 +17,10 @@ def unit(seed: int, *key: Key) -> float:
     return int.from_bytes(digest) / 2**64
 
 
+def derive(seed: int, *key: Key) -> int:
+    """A fresh seed, for handing a component its own independent draws."""
+    return int(unit(seed, *key) * 2**53)
+
+
 def between(seed: int, low: float, high: float, *key: Key) -> float:
     return low + (high - low) * unit(seed, *key)

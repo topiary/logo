@@ -7,7 +7,7 @@ supplying a different field, without changing the brush.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from topiary_logo import randomness
 from topiary_logo.geometry import Branch, Vec
@@ -65,6 +65,17 @@ class BrushParams:
         """The furthest any part of any leaf can be from the branch."""
         longest = self.leaf_length * max(reach(s) for s, _ in self.shapes)
         return longest + self.overhang + self.stray_reach
+
+    def scaled_to(self, leaf_length: float) -> "BrushParams":
+        """The same sprig grown at a different size: every length scales with the leaves."""
+        k = leaf_length / self.leaf_length
+        return replace(
+            self,
+            leaf_length=leaf_length,
+            spacing=self.spacing * k,
+            overhang=self.overhang * k,
+            stray_reach=self.stray_reach * k,
+        )
 
 
 type ParamsField = Callable[[Vec], BrushParams]

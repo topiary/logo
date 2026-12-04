@@ -12,6 +12,7 @@ from xml.sax.saxutils import escape, quoteattr
 from topiary_logo.geometry import Branch
 from topiary_logo.leaves import Leaf, LeafShape
 from topiary_logo.palette import STEM, Palette
+from topiary_logo.regions import Ellipse, Rectangle, Region, Stroke, Union
 
 
 def leaf_id(shape: LeafShape) -> str:
@@ -42,6 +43,29 @@ def leaves(placed: Sequence[Leaf], palette: Palette) -> str:
         f'rotate({math.degrees(leaf.direction):.1f}) scale({leaf.length:.2f})"/>'
         for leaf in placed
     )
+
+
+def region(r: Region, fill: str) -> str:
+    match r:
+        case Stroke(centre, half_width):
+            points = " ".join(f"{p.x:.2f},{p.y:.2f}" for p in centre.points)
+            return (
+                f'<polyline points="{points}" fill="none" stroke="{fill}" '
+                f'stroke-width="{2 * half_width:.2f}" stroke-linecap="round" '
+                'stroke-linejoin="round"/>'
+            )
+        case Rectangle(corner, size):
+            return (
+                f'<rect x="{corner.x:.2f}" y="{corner.y:.2f}" '
+                f'width="{size.x:.2f}" height="{size.y:.2f}" fill="{fill}"/>'
+            )
+        case Ellipse(centre, radii):
+            return (
+                f'<ellipse cx="{centre.x:.2f}" cy="{centre.y:.2f}" '
+                f'rx="{radii.x:.2f}" ry="{radii.y:.2f}" fill="{fill}"/>'
+            )
+        case Union(parts):
+            return "".join(region(part, fill) for part in parts)
 
 
 def stem(branch: Branch, width: float = 1.2) -> str:

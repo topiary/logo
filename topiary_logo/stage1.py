@@ -13,6 +13,7 @@ from topiary_logo.brush import BrushParams, ParamsField, brush, constant
 from topiary_logo.contact_sheet import Cell, Row, layout
 from topiary_logo.geometry import Branch, Vec
 from topiary_logo.leaves import ELLIPTIC, LANCEOLATE, OBOVATE, OVATE, SHAPES
+from topiary_logo.motif import MOTIF
 from topiary_logo.palette import LEAFY
 
 CELL_WIDTH = 220
@@ -21,20 +22,7 @@ SEED = 1
 
 BRANCH = Branch.from_cubic(Vec(40, 120), Vec(85, 70), Vec(130, 125), Vec(180, 60))
 
-# Reflects the preferences from reviewing this sheet.
-DEFAULT = BrushParams(
-    shapes=((OVATE, 2), (ELLIPTIC, 1), (LANCEOLATE, 1)),
-    leaf_length=20,
-    length_jitter=0.3,
-    taper=0.4,
-    spacing=5.5,
-    angle=math.radians(55),
-    angle_jitter=math.radians(15),
-    overhang=2,
-    stray_rate=0,
-    stray_reach=0,
-    shade_jitter=0.15,
-)
+DEFAULT = MOTIF
 
 
 def sprig(label: str, field: ParamsField, seed: int = SEED) -> Cell:

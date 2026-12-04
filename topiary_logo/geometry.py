@@ -79,6 +79,16 @@ class Branch:
         deduplicated = [points[0]] + [b for a, b in pairwise(points) if b != a]
         return Branch(tuple(deduplicated))
 
+    @staticmethod
+    def arc(centre: Vec, radius: float, start: float, end: float, samples: int = 48) -> "Branch":
+        """A circular arc, clockwise on screen from angle `start` to `end`."""
+        return Branch(
+            tuple(
+                centre + Vec.polar(start + (end - start) * i / samples, radius)
+                for i in range(samples + 1)
+            )
+        )
+
     @property
     def length(self) -> float:
         return self._cumulative[-1]
@@ -93,10 +103,10 @@ class Branch:
         return a + segment * t, segment.normalised()
 
     def distance_to(self, p: Vec) -> float:
-        return min(_distance_to_segment(p, a, b) for a, b in pairwise(self.points))
+        return min(distance_to_segment(p, a, b) for a, b in pairwise(self.points))
 
 
-def _distance_to_segment(p: Vec, a: Vec, b: Vec) -> float:
+def distance_to_segment(p: Vec, a: Vec, b: Vec) -> float:
     ab = b - a
     t = min(max((p - a).dot(ab) / ab.dot(ab), 0.0), 1.0)
     return (p - (a + ab * t)).length

@@ -67,6 +67,12 @@ def test_brush_is_deterministic(branch: Branch, p: BrushParams, seed: int) -> No
     assert brush(branch, constant(p), seed) == brush(branch, constant(p), seed)
 
 
+@given(params, st.floats(min_value=0.1, max_value=100))
+def test_scaling_scales_the_envelope(p: BrushParams, leaf_length: float) -> None:
+    scaled = p.scaled_to(leaf_length)
+    assert scaled.envelope == pytest.approx(p.envelope * leaf_length / p.leaf_length)
+
+
 def test_seed_affects_the_result() -> None:
     p = constant(stage1.DEFAULT)
     assert brush(stage1.BRANCH, p, 1) != brush(stage1.BRANCH, p, 2)
