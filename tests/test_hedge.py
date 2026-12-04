@@ -1,11 +1,8 @@
-from dataclasses import replace
-
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from topiary_logo.brush import constant
 from topiary_logo.geometry import Branch, Vec
-from topiary_logo.hedge import HedgeParams, Underlayer, clothe
+from topiary_logo.hedge import Growth, HedgeParams, Underlayer, clothe
 from topiary_logo.motif import MOTIF
 from topiary_logo.regions import Ellipse, Rectangle, Region, Stroke
 
@@ -30,44 +27,44 @@ def regions(draw: st.DrawFn) -> Region:
     return Stroke(Branch((corner, end)), draw(st.floats(4, 12)))
 
 
-underlayers = st.none() | st.builds(Underlayer, inset=st.floats(0, 3), shade=st.floats(0, 1))
+growths = st.builds(
+    Growth,
+    tuck=st.floats(-LEAF, LEAF),
+    twist=st.floats(0, 1.5),
+    wander=st.floats(0, 1),
+    shoot_rate=st.floats(0, 1),
+    shoot_reach=st.floats(0, 3 * LEAF),
+    limit=st.floats(0, 5),
+    angle_jitter=st.floats(0, 1),
+    length_jitter=st.floats(0, 0.9),
+)
+
+hedges = st.builds(
+    HedgeParams,
+    spacing=st.floats(0.5 * LEAF, 2 * LEAF),
+    underlayer=st.none() | st.builds(Underlayer, inset=st.floats(0, 3), shade=st.floats(0, 1)),
+    sprig_length=st.floats(0.5 * LEAF, 2 * LEAF),
+    edge_spacing=st.floats(0.4 * LEAF, LEAF),
+    relief=st.floats(1, 20),
+)
 
 
 @settings(max_examples=40, deadline=None)
-@given(
-    regions(),
-    st.floats(0.5 * LEAF, 2 * LEAF),
-    underlayers,
-    st.floats(0, 10),
-    st.floats(0, 1),
-    st.floats(0, 10),
-    st.floats(0, 5),
-    st.integers(),
-)
+@given(regions(), growths, growths, hedges, st.integers())
 def test_no_leaf_reaches_beyond_the_limit(
-    region: Region,
-    spacing: float,
-    underlayer: Underlayer | None,
-    overhang: float,
-    stray_rate: float,
-    stray_reach: float,
-    limit: float,
-    seed: int,
+    region: Region, left: Growth, right: Growth, params: HedgeParams, seed: int
 ) -> None:
-    """However unkempt the sprigs, the space around a hedge stays clear."""
+    """However unkempt the growth, the space around a hedge stays clear.
+
+    Growth switches part-way across the plane, so the bound must hold
+    wherever the hedge changes character.
+    """
+
+    def growth(p: Vec) -> Growth:
+        return left if p.x < 30 else right
+
     motif = MOTIF.scaled_to(LEAF)
-    field = constant(
-        replace(motif, overhang=overhang, stray_rate=stray_rate, stray_reach=stray_reach)
-    )
-    params = HedgeParams(
-        spacing=spacing,
-        underlayer=underlayer,
-        sprig_length=1.4 * LEAF,
-        edge_spacing=0.6 * LEAF,
-        tuck=0.75 * LEAF,
-        relief=10,
-        limit=limit,
-    )
-    for leaf in clothe(region, field, params, seed).leaves:
+    bound = max(left.limit, right.limit)
+    for leaf in clothe(region, motif, growth, params, seed).leaves:
         for corner in leaf.corners():
-            assert region.signed_distance(corner) <= limit + 1e-9
+            assert region.signed_distance(corner) <= bound + 1e-9

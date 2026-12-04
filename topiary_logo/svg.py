@@ -10,6 +10,7 @@ from collections.abc import Iterable, Sequence
 from xml.sax.saxutils import escape, quoteattr
 
 from topiary_logo.geometry import Branch
+from topiary_logo.hedge import Hedge
 from topiary_logo.leaves import Leaf, LeafShape
 from topiary_logo.palette import STEM, Palette
 from topiary_logo.regions import Ellipse, Rectangle, Region, Stroke, Union
@@ -66,6 +67,12 @@ def region(r: Region, fill: str) -> str:
             )
         case Union(parts):
             return "".join(region(part, fill) for part in parts)
+
+
+def hedge(h: Hedge, palette: Palette) -> str:
+    under = h.underlayer
+    fill = region(under.region, palette.colour(under.shade).hex) if under else ""
+    return fill + leaves(h.leaves, palette)
 
 
 def stem(branch: Branch, width: float = 1.2) -> str:

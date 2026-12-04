@@ -17,8 +17,5 @@ MOTIF = BrushParams(
     spacing=5.5,
     angle=math.radians(55),
     angle_jitter=math.radians(15),
-    overhang=2,
-    stray_rate=0,
-    stray_reach=0,
     shade_jitter=0.15,
 )

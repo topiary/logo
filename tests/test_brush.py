@@ -35,9 +35,6 @@ params = st.builds(
     spacing=st.floats(min_value=2, max_value=20),
     angle=st.floats(min_value=0, max_value=math.pi),
     angle_jitter=st.floats(min_value=0, max_value=1),
-    overhang=st.floats(min_value=0, max_value=20),
-    stray_rate=st.floats(min_value=0, max_value=1),
-    stray_reach=st.floats(min_value=0, max_value=20),
     shade_jitter=st.floats(min_value=0, max_value=1),
 )
 
@@ -46,11 +43,10 @@ params = st.builds(
 def test_leaves_stay_within_the_envelope(
     branch: Branch, left: BrushParams, right: BrushParams, seed: int
 ) -> None:
-    """However bushy, no leaf strays further than the parameters allow.
+    """No leaf reaches further from its branch than the parameters allow.
 
-    This is what will let later stages guarantee clear corridors. The field
-    switches parameters part-way across the plane, so the bound must hold for
-    whichever parameters applied where each leaf was attached.
+    The field switches parameters part-way across the plane, so the bound
+    must hold for whichever parameters applied where each leaf was attached.
     """
 
     def field(p: Vec) -> BrushParams:
@@ -94,9 +90,9 @@ def test_contact_sheet_is_reproducible() -> None:
         {"shapes": ((ELLIPTIC, 0),)},
         {"leaf_length": 0},
         {"spacing": -1},
-        {"overhang": -1},
+        {"angle_jitter": -1},
         {"taper": 1},
-        {"stray_rate": 1.5},
+        {"length_jitter": 1},
     ],
 )
 def test_invalid_parameters_are_rejected(change: dict[str, object]) -> None:

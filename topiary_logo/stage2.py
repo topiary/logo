@@ -13,10 +13,9 @@ from fractions import Fraction
 from pathlib import Path
 
 from topiary_logo import svg
-from topiary_logo.brush import constant
 from topiary_logo.contact_sheet import Cell, Row, layout
 from topiary_logo.geometry import Branch, Vec
-from topiary_logo.hedge import Hedge, HedgeParams, Underlayer, clothe
+from topiary_logo.hedge import Growth, HedgeParams, Underlayer, clothe
 from topiary_logo.leaves import SHAPES
 from topiary_logo.motif import MOTIF
 from topiary_logo.palette import LEAFY
@@ -78,21 +77,30 @@ def configuration(ratio: Fraction, underlayer: Underlayer | None) -> HedgeParams
         underlayer=underlayer,
         sprig_length=1.4 * leaf,
         edge_spacing=0.5 * leaf,
-        tuck=0.75 * leaf,
         relief=HALF,
-        limit=UNIT / 4,
     )
 
 
-def render(hedge: Hedge) -> str:
-    under = hedge.underlayer
-    fill = svg.region(under.region, LEAFY.colour(under.shade).hex) if under else ""
-    return fill + svg.leaves(hedge.leaves, LEAFY)
+def growth(ratio: Fraction) -> Growth:
+    """Uniform growth, before bushiness was introduced in stage 3."""
+    leaf = UNIT * float(ratio)
+    return Growth(
+        tuck=0.75 * leaf,
+        twist=0.35,
+        wander=0.0,
+        shoot_rate=0.0,
+        shoot_reach=0.0,
+        limit=UNIT / 4,
+        angle_jitter=MOTIF.angle_jitter,
+        length_jitter=MOTIF.length_jitter,
+    )
 
 
 def cell(region: Region, ratio: Fraction, underlayer: Underlayer | None) -> Cell:
-    field = constant(MOTIF.scaled_to(UNIT * float(ratio)))
-    body = render(clothe(region, field, configuration(ratio, underlayer), SEED))
+    motif = MOTIF.scaled_to(UNIT * float(ratio))
+    uniform = growth(ratio)
+    hedge = clothe(region, motif, lambda _: uniform, configuration(ratio, underlayer), SEED)
+    body = svg.hedge(hedge, LEAFY)
     leaves = body.count("<use")
     variant = f"{ratio} + underlayer" if underlayer else f"{ratio}"
     return Cell(f"{variant}: {leaves} leaves, {len(body) / 1024:.0f} KB", body)

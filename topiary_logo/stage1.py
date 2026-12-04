@@ -44,15 +44,6 @@ def ramp(attribute: str, low: float, high: float) -> ParamsField:
     return field
 
 
-def unkempt(overhang: float, stray_rate: float, stray_reach: float) -> Cell:
-    return vary(
-        f"{overhang:g} / {stray_rate:g} / {stray_reach:g}",
-        overhang=overhang,
-        stray_rate=stray_rate,
-        stray_reach=stray_reach,
-    )
-
-
 def sheet() -> str:
     rows = [
         Row(
@@ -70,24 +61,14 @@ def sheet() -> str:
         Row("Spacing", [vary(f"{s:g}", spacing=s) for s in (3, 4.5, 6, 8, 11)]),
         Row("Leaf length", [vary(f"{n:g}", leaf_length=n) for n in (10, 13, 16, 20, 24)]),
         Row("Taper", [vary(f"{t:g}", taper=t) for t in (0, 0.2, 0.4, 0.6, 0.8)]),
-        Row(
-            "Overhang / stray rate / stray reach",
-            [
-                unkempt(0, 0, 0),
-                unkempt(2, 0, 0),
-                unkempt(5, 0.05, 5),
-                unkempt(8, 0.1, 9),
-                unkempt(12, 0.15, 14),
-            ],
-        ),
         Row("Shade jitter", [vary(f"{j:g}", shade_jitter=j) for j in (0, 0.15, 0.3, 0.45, 0.6)]),
         Row("Seed", [sprig(f"{s}", constant(DEFAULT), seed=s) for s in (1, 2, 3, 4, 5)]),
         Row(
             "Spatial field (left to right)",
             [
-                sprig("overhang 0 to 12", ramp("overhang", 0, 12)),
-                sprig("stray rate 0 to 0.3", ramp("stray_rate", 0, 0.3)),
                 sprig("leaf length 10 to 22", ramp("leaf_length", 10, 22)),
+                sprig("angle 25 to 85 deg", ramp("angle", math.radians(25), math.radians(85))),
+                sprig("angle jitter 0 to 40 deg", ramp("angle_jitter", 0, math.radians(40))),
             ],
         ),
     ]

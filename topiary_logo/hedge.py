@@ -1,18 +1,24 @@
 """Clothing a region in foliage, so it looks like a hedge seen from above.
 
-A hedge is made of sprigs: short branches clothed by the stage 1 brush.
-Edge sprigs point outwards so their leaves form the hedge's edge, and
-interior sprigs, each pointing in a random direction, cover the rest.
-Overhang is bounded relative to the region's nominal edge, not to any
-sprig, as it is the space between hedges that must stay clear: any leaf
-that would reach further is pruned.
+A hedge is made of sprigs: twigs clothed by the stage 1 brush. Edge sprigs
+point outwards so their leaves form the hedge's edge, and interior sprigs,
+each pointing in a random direction, cover the rest.
+
+How the hedge grows varies from place to place, given by a growth field.
+Unkemptness comes from the twigs: they wander, stray from pointing straight
+out and occasionally grow into shoots beyond the edge, always carrying their
+leaves with them. Overhang is bounded relative to the region's nominal edge,
+not to any sprig, as it is the space between hedges that must stay clear:
+any leaf that would reach beyond the local limit is pruned, which is also
+what gives a manicured hedge its clipped edge.
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from topiary_logo import randomness
-from topiary_logo.brush import TOWARDS_LIGHT, ParamsField, brush
+from topiary_logo.brush import TOWARDS_LIGHT, BrushParams, brush
 from topiary_logo.geometry import Branch, Vec
 from topiary_logo.leaves import Leaf
 from topiary_logo.regions import Region, outward
@@ -33,7 +39,7 @@ class Underlayer:
 
 @dataclass(frozen=True, kw_only=True)
 class HedgeParams:
-    """Lengths are absolute, in the region's units."""
+    """The hedge's fixed structure. Lengths are absolute, in the region's units."""
 
     spacing: float
     """Distance between interior sprigs."""
@@ -41,18 +47,44 @@ class HedgeParams:
     sprig_length: float
     edge_spacing: float
     """Distance between edge sprigs."""
-    tuck: float
-    """How far inside the edge an edge sprig ends, so its leaves reach about to the edge."""
     relief: float
     """Depth over which the hedge rises from its edge to its crown."""
-    limit: float
-    """The furthest any part of any leaf may reach beyond the nominal edge."""
 
     def __post_init__(self) -> None:
         if min(self.spacing, self.sprig_length, self.edge_spacing, self.relief) <= 0:
             raise ValueError("Spacings, sprig length and relief must be positive")
-        if self.tuck < 0 or self.limit < 0:
-            raise ValueError("Tuck and limit cannot be negative")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Growth:
+    """How a hedge grows at one place. Lengths are absolute; angles in radians."""
+
+    tuck: float
+    """How far inside the edge an edge sprig ends; negative is beyond it."""
+    twist: float
+    """The furthest an edge sprig may turn from pointing straight out."""
+    wander: float
+    """How far a twig may bow sideways, as a fraction of its length."""
+    shoot_rate: float
+    """Probability that an edge sprig grows into a shoot."""
+    shoot_reach: float
+    """The furthest beyond the edge a shoot's twig may reach."""
+    limit: float
+    """The furthest any part of any leaf may reach beyond the edge."""
+    angle_jitter: float
+    length_jitter: float
+
+    def __post_init__(self) -> None:
+        nonnegative = (self.twist, self.wander, self.shoot_reach, self.limit, self.angle_jitter)
+        if min(nonnegative) < 0:
+            raise ValueError("Twist, wander, shoot reach, limit and angle jitter cannot be negative")
+        if not 0 <= self.shoot_rate <= 1:
+            raise ValueError("Shoot rate must be a probability")
+        if not 0 <= self.length_jitter < 1:
+            raise ValueError("Length jitter must be in [0, 1)")
+
+
+type GrowthField = Callable[[Vec], Growth]
 
 
 @dataclass(frozen=True)
@@ -78,8 +110,20 @@ class _Sprig:
     """How directly the hedge's slope here faces the light, from -1 to 1."""
 
 
-def clothe(region: Region, field: ParamsField, params: HedgeParams, seed: int) -> Hedge:
-    sprigs = _edge_sprigs(region, params, seed) + _interior_sprigs(region, params, seed)
+def clothe(
+    region: Region,
+    motif: BrushParams,
+    growth: GrowthField,
+    params: HedgeParams,
+    seed: int,
+) -> Hedge:
+    def leaves_at(p: Vec) -> BrushParams:
+        g = growth(p)
+        return replace(motif, angle_jitter=g.angle_jitter, length_jitter=g.length_jitter)
+
+    sprigs = _edge_sprigs(region, growth, params, seed) + _interior_sprigs(
+        region, growth, params, seed
+    )
     underlayer = (
         Fill(region.shrunk(params.underlayer.inset), params.underlayer.shade)
         if params.underlayer
@@ -92,10 +136,14 @@ def clothe(region: Region, field: ParamsField, params: HedgeParams, seed: int) -
     leaves = tuple(
         _lit(leaf, sprig)
         for sprig in sprigs
-        for leaf in brush(sprig.branch, field, sprig.seed)
-        if all(region.signed_distance(c) <= params.limit for c in leaf.corners())
+        for leaf in brush(sprig.branch, leaves_at, sprig.seed)
+        if _within_limit(region, leaf, growth(leaf.base).limit)
     )
     return Hedge(underlayer, leaves)
+
+
+def _within_limit(region: Region, leaf: Leaf, limit: float) -> bool:
+    return all(region.signed_distance(c) <= limit for c in leaf.corners())
 
 
 def _grid(
@@ -120,39 +168,71 @@ def _grid(
     return points
 
 
-def _edge_sprigs(region: Region, params: HedgeParams, seed: int) -> list[_Sprig]:
+def _twig(start: Vec, end: Vec, wander: float, seed: int) -> Branch:
+    """A twig from `start` to `end`, bowing sideways by up to `wander` of its length.
+
+    The two bows are independent, so a wandering twig may curve or kink.
+    """
+    along = end - start
+    sideways = Vec(-along.y, along.x)
+    bows = (randomness.between(seed, -wander, wander, f"bow{i}") for i in (1, 2))
+    c1, c2 = (
+        start + along * fraction + sideways * bow for fraction, bow in zip((1 / 3, 2 / 3), bows)
+    )
+    return Branch.from_cubic(start, c1, c2, end, samples=8)
+
+
+def _edge_sprigs(
+    region: Region, growth: GrowthField, params: HedgeParams, seed: int
+) -> list[_Sprig]:
     sprigs = []
     for key, p in _grid(region, params.edge_spacing, seed, "edge"):
         depth = -region.signed_distance(p)
         normal = outward(region, p)
         if not 0 <= depth <= params.edge_spacing or normal is None:
             continue
-        twist = randomness.between(seed, -0.35, 0.35, "edge", *key, "twist")
-        direction = normal.rotated(twist)
-        tip = p + normal * (depth - params.tuck)
+        g = growth(p)
+        sprig_seed = randomness.derive(seed, "edge", *key)
+
+        def draw(purpose: str) -> float:
+            return randomness.unit(sprig_seed, purpose)
+
+        direction = normal.rotated((draw("twist") * 2 - 1) * g.twist)
+        on_edge = p + normal * depth
+        start = on_edge - normal * g.tuck - direction * params.sprig_length
+        if draw("shoot") < g.shoot_rate:
+            end = on_edge + normal * (g.shoot_reach * (0.5 + 0.5 * draw("reach")))
+        else:
+            end = on_edge - normal * g.tuck
         sprigs.append(
             _Sprig(
-                branch=Branch((tip - direction * params.sprig_length, tip)),
-                seed=randomness.derive(seed, "edge", *key),
-                height=_height(region, tip, params),
+                branch=_twig(start, end, g.wander, sprig_seed),
+                seed=sprig_seed,
+                height=_height(region, end, params),
                 facing=normal.dot(TOWARDS_LIGHT),
             )
         )
     return sprigs
 
 
-def _interior_sprigs(region: Region, params: HedgeParams, seed: int) -> list[_Sprig]:
+def _interior_sprigs(
+    region: Region, growth: GrowthField, params: HedgeParams, seed: int
+) -> list[_Sprig]:
     sprigs = []
     for key, p in _grid(region, params.spacing, seed, "interior"):
-        if region.signed_distance(p) > -params.tuck:
+        # The edge is the edge sprigs' job; interior sprigs straddling it would
+        # blur the distinction between a tidy edge and an unkempt one.
+        if region.signed_distance(p) > -params.sprig_length / 2:
             continue
-        direction = Vec.polar(randomness.between(seed, 0, 2 * math.pi, "interior", *key, "angle"))
+        g = growth(p)
+        sprig_seed = randomness.derive(seed, "interior", *key)
+        direction = Vec.polar(2 * math.pi * randomness.unit(sprig_seed, "angle"))
         half = direction * (params.sprig_length / 2)
         normal = outward(region, p)
         sprigs.append(
             _Sprig(
-                branch=Branch((p - half, p + half)),
-                seed=randomness.derive(seed, "interior", *key),
+                branch=_twig(p - half, p + half, g.wander, sprig_seed),
+                seed=sprig_seed,
                 height=_height(region, p, params),
                 facing=normal.dot(TOWARDS_LIGHT) if normal else 0.0,
             )

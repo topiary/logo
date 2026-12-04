@@ -21,9 +21,7 @@ TOWARDS_LIGHT = Vec(-1, -1).normalised()
 class BrushParams:
     """How a sprig grows at a given point.
 
-    Distances are in the branch's units and angles in radians. The "edge" of
-    a sprig is where the tips of full-sized leaves attached to the stem lie;
-    `overhang` and the stray parameters push leaves out beyond it.
+    Distances are in the branch's units and angles in radians.
     """
 
     shapes: tuple[tuple[LeafShape, float], ...]
@@ -38,12 +36,6 @@ class BrushParams:
     angle: float
     """Mean angle between a leaf and the stem, towards the tip."""
     angle_jitter: float
-    overhang: float
-    """Furthest an ordinary leaf may be pushed out beyond the edge."""
-    stray_rate: float
-    """Probability that a leaf is a stray."""
-    stray_reach: float
-    """How much further than `overhang` a stray may reach."""
     shade_jitter: float
 
     def __post_init__(self) -> None:
@@ -53,29 +45,20 @@ class BrushParams:
             raise ValueError("Leaf shape weights must be positive")
         if self.leaf_length <= 0 or self.spacing <= 0:
             raise ValueError("Leaf length and spacing must be positive")
-        if min(self.overhang, self.stray_reach, self.angle_jitter, self.shade_jitter) < 0:
-            raise ValueError("Overhang, stray reach and jitters cannot be negative")
+        if min(self.angle_jitter, self.shade_jitter) < 0:
+            raise ValueError("Jitters cannot be negative")
         if not all(0 <= f < 1 for f in (self.length_jitter, self.taper)):
             raise ValueError("Length jitter and taper must be in [0, 1)")
-        if not 0 <= self.stray_rate <= 1:
-            raise ValueError("Stray rate must be a probability")
 
     @property
     def envelope(self) -> float:
         """The furthest any part of any leaf can be from the branch."""
-        longest = self.leaf_length * max(reach(s) for s, _ in self.shapes)
-        return longest + self.overhang + self.stray_reach
+        return self.leaf_length * max(reach(s) for s, _ in self.shapes)
 
     def scaled_to(self, leaf_length: float) -> "BrushParams":
         """The same sprig grown at a different size: every length scales with the leaves."""
         k = leaf_length / self.leaf_length
-        return replace(
-            self,
-            leaf_length=leaf_length,
-            spacing=self.spacing * k,
-            overhang=self.overhang * k,
-            stray_reach=self.stray_reach * k,
-        )
+        return replace(self, leaf_length=leaf_length, spacing=self.spacing * k)
 
 
 type ParamsField = Callable[[Vec], BrushParams]
@@ -133,25 +116,16 @@ def _leaf(
         * (1 - params.length_jitter * draw("length"))
     )
 
-    # Leaves beyond the edge sit on shoots too slender to draw, so they are
-    # simply displaced outwards along their own direction. Squaring biases
-    # ordinary leaves to stay close to the edge, so only a few overhang fully.
-    if draw("stray") < params.stray_rate:
-        offset = params.overhang + params.stray_reach * (0.4 + 0.6 * draw("offset"))
-    else:
-        offset = params.overhang * draw("offset") ** 2
-    base = point + Vec.polar(direction, offset)
-
     # Without cast shadows, depth is conveyed by shade alone: deeper leaves
     # are darker, and the side of the sprig facing the light is lighter.
     depth = draw("depth")
-    centre = base + Vec.polar(direction, length / 2)
+    centre = point + Vec.polar(direction, length / 2)
     lit = (centre - point).dot(TOWARDS_LIGHT) / params.envelope
     shade = 0.25 + 0.45 * depth + 0.2 * lit + params.shade_jitter * (draw("shade") - 0.5)
 
     leaf = Leaf(
         shape=shape,
-        base=base,
+        base=point,
         direction=direction,
         length=length,
         shade=min(max(shade, 0.0), 1.0),
