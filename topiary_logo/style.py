@@ -36,15 +36,19 @@ def hedge(unit: float) -> HedgeParams:
 
 
 def manicured(unit: float) -> Growth:
-    """Straight twigs ending well inside the edge, clipped just beyond it."""
+    """Straight twigs ending just inside the edge, clipped just beyond it.
+
+    Together these put the visible edge on the nominal edge, so that a
+    manicured hedge is exactly as wide as its corridors.
+    """
     leaf = leaf_length(unit)
     return Growth(
-        tuck=0.75 * leaf,
+        tuck=0.3 * leaf,
         twist=0.15,
         wander=0.0,
         shoot_rate=0.0,
         shoot_reach=0.0,
-        limit=0.1 * leaf,
+        limit=0.2 * leaf,
         angle_jitter=math.radians(10),
         length_jitter=0.2,
     )

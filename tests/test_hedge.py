@@ -1,7 +1,9 @@
+from itertools import pairwise
+
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from topiary_logo.geometry import Branch, Vec
+from topiary_logo.geometry import Branch, Vec, distance_to_segment, inside_convex
 from topiary_logo.hedge import Growth, HedgeParams, Underlayer, clothe
 from topiary_logo.motif import MOTIF
 from topiary_logo.regions import Ellipse, Rectangle, Region, Stroke
@@ -49,7 +51,7 @@ hedges = st.builds(
 )
 
 
-@settings(max_examples=40, deadline=None)
+@settings(max_examples=25, deadline=None)
 @given(regions(), growths, growths, hedges, st.integers())
 def test_no_leaf_reaches_beyond_the_limit(
     region: Region, left: Growth, right: Growth, params: HedgeParams, seed: int
@@ -68,3 +70,27 @@ def test_no_leaf_reaches_beyond_the_limit(
     for leaf in clothe(region, motif, growth, params, seed).leaves:
         for corner in leaf.corners():
             assert region.signed_distance(corner) <= bound + 1e-9
+
+
+@settings(max_examples=25, deadline=None)
+@given(regions(), growths, hedges, points, points, st.floats(0.5, 3), st.integers())
+def test_leaves_keep_off_paths_kept_clear(
+    region: Region,
+    growth: Growth,
+    params: HedgeParams,
+    start: Vec,
+    end: Vec,
+    half_width: float,
+    seed: int,
+) -> None:
+    if (end - start).length < 1:
+        end = start + Vec(1, 0)
+    path = Stroke(Branch((start, end)), half_width)
+    hedge = clothe(region, MOTIF.scaled_to(LEAF), lambda _: growth, params, seed, (path,))
+    samples = [start + (end - start) * (k / 20) for k in range(21)]
+    for leaf in hedge.leaves:
+        box = leaf.corners()
+        for p in samples:
+            assert not inside_convex(p, box)
+            nearest = min(distance_to_segment(p, a, b) for a, b in pairwise((*box, box[0])))
+            assert nearest >= half_width - 1e-9

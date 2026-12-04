@@ -5,6 +5,7 @@ concern. Numbers are formatted to a fixed precision so that the same inputs
 always yield byte-identical output.
 """
 
+import hashlib
 import math
 from collections.abc import Iterable, Sequence
 from xml.sax.saxutils import escape, quoteattr
@@ -13,7 +14,7 @@ from topiary_logo.geometry import Branch
 from topiary_logo.hedge import Hedge
 from topiary_logo.leaves import Leaf, LeafShape
 from topiary_logo.palette import STEM, Palette
-from topiary_logo.regions import Ellipse, Rectangle, Region, Stroke, Union
+from topiary_logo.regions import Difference, Ellipse, Rectangle, Region, Stroke, Union
 
 
 def leaf_id(shape: LeafShape) -> str:
@@ -67,6 +68,19 @@ def region(r: Region, fill: str) -> str:
             )
         case Union(parts):
             return "".join(region(part, fill) for part in parts)
+        case Difference(base, cut):
+            # Identified by content, so the same cut always gets the same id
+            # and output stays reproducible.
+            mask = "cut-" + hashlib.blake2b(repr(r).encode(), digest_size=6).hexdigest()
+            low, high = base.bounds
+            size = high - low
+            return (
+                f'<mask id="{mask}" maskUnits="userSpaceOnUse" x="{low.x:.2f}" '
+                f'y="{low.y:.2f}" width="{size.x:.2f}" height="{size.y:.2f}">'
+                f'<rect x="{low.x:.2f}" y="{low.y:.2f}" width="{size.x:.2f}" '
+                f'height="{size.y:.2f}" fill="#fff"/>{region(cut, "#000")}</mask>'
+                f'<g mask="url(#{mask})">{region(base, fill)}</g>'
+            )
 
 
 def hedge(h: Hedge, palette: Palette) -> str:

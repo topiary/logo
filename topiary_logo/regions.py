@@ -1,9 +1,10 @@
 """Regions to be clothed in foliage, described by signed distance to their nominal edge.
 
 The signed distance is negative inside, zero on the edge and positive
-outside. Outside, every region's distance is exact (or exact for a finely
-sampled polygon), so it can be trusted for clearance; inside, a union's
-distance may understate depth, which only affects shading.
+outside. Every region's distance changes no faster than the point moves, and
+none overstates how far a point is outside, so they can be trusted for
+clearance. Some understate it (a union inside, a difference near the corners
+of its cut), which errs on the side of caution.
 """
 
 import math
@@ -35,6 +36,9 @@ class Stroke:
 
     def shrunk(self, d: float) -> "Stroke":
         return Stroke(self.centre, self.half_width - d)
+
+    def grown(self, d: float) -> "Stroke":
+        return Stroke(self.centre, self.half_width + d)
 
 
 @dataclass(frozen=True)
@@ -118,7 +122,25 @@ class Union:
         return Union(tuple(part.shrunk(d) for part in self.parts))
 
 
-type Region = Stroke | Rectangle | Ellipse | Union
+@dataclass(frozen=True)
+class Difference:
+    """A region with a path cut through it, as with shears through a hedge."""
+
+    base: "Region"
+    cut: Stroke
+
+    def signed_distance(self, p: Vec) -> float:
+        return max(self.base.signed_distance(p), -self.cut.signed_distance(p))
+
+    @property
+    def bounds(self) -> tuple[Vec, Vec]:
+        return self.base.bounds
+
+    def shrunk(self, d: float) -> "Difference":
+        return Difference(self.base.shrunk(d), self.cut.grown(d))
+
+
+type Region = Stroke | Rectangle | Ellipse | Union | Difference
 
 
 def outward(region: Region, p: Vec) -> Vec | None:

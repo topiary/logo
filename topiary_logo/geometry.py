@@ -110,3 +110,24 @@ def distance_to_segment(p: Vec, a: Vec, b: Vec) -> float:
     ab = b - a
     t = min(max((p - a).dot(ab) / ab.dot(ab), 0.0), 1.0)
     return (p - (a + ab * t)).length
+
+
+def segments_distance(a: Vec, b: Vec, c: Vec, d: Vec) -> float:
+    """The distance between segments ab and cd."""
+    if _cross(c, d, a) * _cross(c, d, b) < 0 and _cross(a, b, c) * _cross(a, b, d) < 0:
+        return 0.0
+    return min(
+        distance_to_segment(a, c, d),
+        distance_to_segment(b, c, d),
+        distance_to_segment(c, a, b),
+        distance_to_segment(d, a, b),
+    )
+
+
+def inside_convex(p: Vec, polygon: tuple[Vec, ...]) -> bool:
+    signs = [_cross(a, b, p) for a, b in pairwise((*polygon, polygon[0]))]
+    return all(s >= 0 for s in signs) or all(s <= 0 for s in signs)
+
+
+def _cross(o: Vec, a: Vec, b: Vec) -> float:
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)

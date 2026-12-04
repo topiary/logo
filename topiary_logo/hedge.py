@@ -10,18 +10,20 @@ out and occasionally grow into shoots beyond the edge, always carrying their
 leaves with them. Overhang is bounded relative to the region's nominal edge,
 not to any sprig, as it is the space between hedges that must stay clear:
 any leaf that would reach beyond the local limit is pruned, which is also
-what gives a manicured hedge its clipped edge.
+what gives a manicured hedge its clipped edge. Likewise, any leaf that would
+encroach on a path that must be kept clear is pruned.
 """
 
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from topiary_logo import randomness
 from topiary_logo.brush import TOWARDS_LIGHT, BrushParams, brush
-from topiary_logo.geometry import Branch, Vec
+from topiary_logo.geometry import Branch, Vec, inside_convex, segments_distance
 from topiary_logo.leaves import Leaf
-from topiary_logo.regions import Region, outward
+from topiary_logo.regions import Region, Stroke, outward
 
 
 @dataclass(frozen=True)
@@ -116,6 +118,7 @@ def clothe(
     growth: GrowthField,
     params: HedgeParams,
     seed: int,
+    keep_clear: tuple[Stroke, ...] = (),
 ) -> Hedge:
     def leaves_at(p: Vec) -> BrushParams:
         g = growth(p)
@@ -138,12 +141,26 @@ def clothe(
         for sprig in sprigs
         for leaf in brush(sprig.branch, leaves_at, sprig.seed)
         if _within_limit(region, leaf, growth(leaf.base).limit)
+        and all(_clear_of(leaf, path) for path in keep_clear)
     )
     return Hedge(underlayer, leaves)
 
 
 def _within_limit(region: Region, leaf: Leaf, limit: float) -> bool:
     return all(region.signed_distance(c) <= limit for c in leaf.corners())
+
+
+def _clear_of(leaf: Leaf, path: Stroke) -> bool:
+    box = leaf.corners()
+    centre = path.centre.points
+    near = any(
+        segments_distance(a, b, c, d) < path.half_width
+        for a, b in pairwise((*box, box[0]))
+        for c, d in pairwise(centre)
+    )
+    # The only way to overlap without an edge coming near is for the path to
+    # lie wholly within the box.
+    return not near and not inside_convex(centre[0], box)
 
 
 def _grid(
