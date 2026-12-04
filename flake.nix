@@ -16,13 +16,18 @@
     in
     {
       devShells = forAllSystems (pkgs: {
+        # Nix supplies the interpreter and uv; uv manages the (pure Python)
+        # development dependencies from uv.lock, so the same workflow works
+        # outside Nix too.
         default = pkgs.mkShell {
           packages = [
-            (pkgs.python3.withPackages (ps: [
-              ps.hypothesis
-              ps.pytest
-            ]))
+            pkgs.python3
+            pkgs.uv
           ];
+          env = {
+            UV_PYTHON = pkgs.python3.interpreter;
+            UV_PYTHON_DOWNLOADS = "never";
+          };
         };
       });
     };
