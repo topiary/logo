@@ -1,0 +1,25 @@
+version = 1
+
+# The generator and the repository's own files are licensed as Topiary is.
+[[annotations]]
+path = [
+  "topiary_logo/**",
+  "tests/**",
+  ".gitignore",
+  "README.md",
+  "REUSE.toml",
+  "flake.lock",
+  "flake.nix",
+  "pyproject.toml",
+  "uv.lock",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Tweag SARL"
+SPDX-License-Identifier = "MIT"
+
+# The artwork it generates, including the contact sheets made in review.
+[[annotations]]
+path = ["artwork/**", "contact-sheets/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Tweag SARL"
+SPDX-License-Identifier = "CC-BY-4.0"
