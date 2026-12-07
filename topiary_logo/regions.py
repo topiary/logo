@@ -8,8 +8,10 @@ of its cut), which errs on the side of caution.
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import pairwise
+from typing import Protocol
 
 from topiary_logo.geometry import Branch, Vec, distance_to_segment
 
@@ -143,7 +145,40 @@ class Difference:
 type Region = Stroke | Rectangle | Ellipse | Union | Difference
 
 
-def outward(region: Region, p: Vec) -> Vec | None:
+class Shape(Protocol):
+    """Anything measured by signed distance: a region, or one derived from it."""
+
+    def signed_distance(self, p: Vec) -> float: ...
+
+    @property
+    def bounds(self) -> tuple[Vec, Vec]: ...
+
+
+@dataclass(frozen=True)
+class Swollen:
+    """A shape grown outwards by an amount that varies from place to place.
+
+    Its distance changes no faster than the point moves, give or take how
+    quickly the swelling itself varies, which is gently. It is only for
+    placing foliage, so it need not be drawable.
+    """
+
+    base: Shape
+    swell: Callable[[Vec], float]
+    margin: float
+    """At least the greatest swelling, by which the base's bounds grow."""
+
+    def signed_distance(self, p: Vec) -> float:
+        return self.base.signed_distance(p) - self.swell(p)
+
+    @property
+    def bounds(self) -> tuple[Vec, Vec]:
+        low, high = self.base.bounds
+        margin = Vec(self.margin, self.margin)
+        return low - margin, high + margin
+
+
+def outward(region: Shape, p: Vec) -> Vec | None:
     """The direction in which the signed distance grows fastest, if there is one.
 
     There is none on a region's medial axis, where it is ambiguous which part

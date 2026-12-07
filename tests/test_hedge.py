@@ -31,6 +31,7 @@ def regions(draw: st.DrawFn) -> Region:
 
 growths = st.builds(
     Growth,
+    swell=st.floats(0, 3),
     tuck=st.floats(-LEAF, LEAF),
     twist=st.floats(0, 1.5),
     wander=st.floats(0, 1),
@@ -39,6 +40,7 @@ growths = st.builds(
     limit=st.floats(0, 5),
     angle_jitter=st.floats(0, 1),
     length_jitter=st.floats(0, 0.9),
+    shade_jitter=st.floats(0, 1),
 )
 
 hedges = st.builds(

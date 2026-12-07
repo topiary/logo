@@ -9,13 +9,14 @@ Run with `python -m topiary_logo.stage4 [output path]`.
 import sys
 from pathlib import Path
 
-from topiary_logo import randomness, style, svg
-from topiary_logo.bushiness import Bushiness, growth_field, uniform
+from topiary_logo import svg
+from topiary_logo.artwork import grow
+from topiary_logo.bushiness import Bushiness, uniform
 from topiary_logo.contact_sheet import Cell, Row, layout
 from topiary_logo.geometry import Vec
-from topiary_logo.hedge import clothe
 from topiary_logo.leaves import SHAPES
 from topiary_logo.logo import COLUMNS, ROWS, letters
+from topiary_logo.hedge import Growth
 from topiary_logo.palette import LEAFY
 
 UNIT = 40
@@ -35,19 +36,10 @@ def plan() -> Cell:
     return Cell("nominal hedges, with the channels kept clear in red", hedges + paths)
 
 
-def logo(label: str, bushiness: Bushiness, seed: int = SEED) -> Cell:
-    growth = growth_field(bushiness, style.manicured(UNIT), style.overgrown(UNIT))
-    hedges = [
-        clothe(
-            letter.region,
-            style.motif(UNIT),
-            growth,
-            style.hedge(UNIT),
-            randomness.derive(seed, letter.name),
-            letter.keep_clear,
-        )
-        for letter in LETTERS
-    ]
+def logo(
+    label: str, bushiness: Bushiness, seed: int = SEED, overgrown: Growth | None = None
+) -> Cell:
+    hedges = grow(LETTERS, bushiness, UNIT, seed, overgrown)
     body = "".join(svg.hedge(h, LEAFY) for h in hedges)
     leaves = sum(len(h.leaves) for h in hedges)
     return Cell(f"{label}: {leaves} leaves, {len(body) / 1024:.0f} KB", body)

@@ -23,7 +23,7 @@ from topiary_logo import randomness
 from topiary_logo.brush import TOWARDS_LIGHT, BrushParams, brush
 from topiary_logo.geometry import Branch, Vec, inside_convex, segments_distance
 from topiary_logo.leaves import Leaf
-from topiary_logo.regions import Region, Stroke, outward
+from topiary_logo.regions import Region, Shape, Stroke, Swollen, outward
 
 
 @dataclass(frozen=True)
@@ -61,6 +61,13 @@ class HedgeParams:
 class Growth:
     """How a hedge grows at one place. Lengths are absolute; angles in radians."""
 
+    swell: float
+    """How far the hedge's shape has grown beyond its nominal edge.
+
+    The hedge grows in the swollen shape, while `limit` is still measured
+    from the nominal edge, so swelling uses up some of the same clearance as
+    the fringe beyond it.
+    """
     tuck: float
     """How far inside the edge an edge sprig ends; negative is beyond it."""
     twist: float
@@ -72,14 +79,26 @@ class Growth:
     shoot_reach: float
     """The furthest beyond the edge a shoot's twig may reach."""
     limit: float
-    """The furthest any part of any leaf may reach beyond the edge."""
+    """The furthest any part of any leaf may reach beyond the nominal edge."""
     angle_jitter: float
     length_jitter: float
+    shade_jitter: float
+    """A neglected hedge is patchier in colour as well as shape."""
 
     def __post_init__(self) -> None:
-        nonnegative = (self.twist, self.wander, self.shoot_reach, self.limit, self.angle_jitter)
+        nonnegative = (
+            self.swell,
+            self.twist,
+            self.wander,
+            self.shoot_reach,
+            self.limit,
+            self.angle_jitter,
+            self.shade_jitter,
+        )
         if min(nonnegative) < 0:
-            raise ValueError("Twist, wander, shoot reach, limit and angle jitter cannot be negative")
+            raise ValueError(
+                "Swell, twist, wander, shoot reach, limit and jitters cannot be negative"
+            )
         if not 0 <= self.shoot_rate <= 1:
             raise ValueError("Shoot rate must be a probability")
         if not 0 <= self.length_jitter < 1:
@@ -122,11 +141,19 @@ def clothe(
 ) -> Hedge:
     def leaves_at(p: Vec) -> BrushParams:
         g = growth(p)
-        return replace(motif, angle_jitter=g.angle_jitter, length_jitter=g.length_jitter)
+        return replace(
+            motif,
+            angle_jitter=g.angle_jitter,
+            length_jitter=g.length_jitter,
+            shade_jitter=g.shade_jitter,
+        )
 
-    sprigs = _edge_sprigs(region, growth, params, seed) + _interior_sprigs(
-        region, growth, params, seed
+    body = _swollen(region, growth, params.edge_spacing)
+    sprigs = _edge_sprigs(body, growth, params, seed) + _interior_sprigs(
+        body, growth, params, seed
     )
+    # The underlayer keeps to the nominal shape, which only puts it further
+    # within the swollen body.
     underlayer = (
         Fill(region.shrunk(params.underlayer.inset), params.underlayer.shade)
         if params.underlayer
@@ -144,6 +171,20 @@ def clothe(
         and all(_clear_of(leaf, path) for path in keep_clear)
     )
     return Hedge(underlayer, leaves)
+
+
+def _swollen(region: Region, growth: GrowthField, spacing: float) -> Swollen:
+    """The shape the hedge grows in: its region, swollen as its growth says."""
+    low, high = region.bounds
+    columns = math.ceil((high.x - low.x) / spacing) + 1
+    rows = math.ceil((high.y - low.y) / spacing) + 1
+    # Swelling varies gently, so its greatest value over the region's bounds
+    # is close enough to its greatest just beyond them, which is all the
+    # margin needs to cover for sprigs to be placed there.
+    margin = max(
+        growth(low + Vec(i, j) * spacing).swell for i in range(columns) for j in range(rows)
+    )
+    return Swollen(region, lambda p: growth(p).swell, margin)
 
 
 def _within_limit(region: Region, leaf: Leaf, limit: float) -> bool:
@@ -164,7 +205,7 @@ def _clear_of(leaf: Leaf, path: Stroke) -> bool:
 
 
 def _grid(
-    region: Region, spacing: float, seed: int, kind: str
+    region: Shape, spacing: float, seed: int, kind: str
 ) -> list[tuple[tuple[int, int], Vec]]:
     """Jittered grid points over the region's bounds, keyed by grid position.
 
@@ -200,7 +241,7 @@ def _twig(start: Vec, end: Vec, wander: float, seed: int) -> Branch:
 
 
 def _edge_sprigs(
-    region: Region, growth: GrowthField, params: HedgeParams, seed: int
+    region: Shape, growth: GrowthField, params: HedgeParams, seed: int
 ) -> list[_Sprig]:
     sprigs = []
     for key, p in _grid(region, params.edge_spacing, seed, "edge"):
@@ -233,7 +274,7 @@ def _edge_sprigs(
 
 
 def _interior_sprigs(
-    region: Region, growth: GrowthField, params: HedgeParams, seed: int
+    region: Shape, growth: GrowthField, params: HedgeParams, seed: int
 ) -> list[_Sprig]:
     sprigs = []
     for key, p in _grid(region, params.spacing, seed, "interior"):
@@ -257,7 +298,7 @@ def _interior_sprigs(
     return sprigs
 
 
-def _height(region: Region, p: Vec, params: HedgeParams) -> float:
+def _height(region: Shape, p: Vec, params: HedgeParams) -> float:
     return min(max(-region.signed_distance(p) / params.relief, 0.0), 1.0)
 
 

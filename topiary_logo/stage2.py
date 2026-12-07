@@ -85,6 +85,7 @@ def growth(ratio: Fraction) -> Growth:
     """Uniform growth, before bushiness was introduced in stage 3."""
     leaf = UNIT * float(ratio)
     return Growth(
+        swell=0.0,
         tuck=0.75 * leaf,
         twist=0.35,
         wander=0.0,
@@ -92,6 +93,7 @@ def growth(ratio: Fraction) -> Growth:
         shoot_reach=0.0,
         limit=UNIT / 4,
         angle_jitter=MOTIF.angle_jitter,
+        shade_jitter=MOTIF.shade_jitter,
         length_jitter=MOTIF.length_jitter,
     )
 

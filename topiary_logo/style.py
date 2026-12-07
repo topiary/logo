@@ -7,6 +7,8 @@ it, via the leaf length, keeps the look the same at any scale.
 import math
 
 from topiary_logo.brush import BrushParams
+from topiary_logo.bushiness import Bushiness, corner_to_corner, sharpen
+from topiary_logo.geometry import Vec
 from topiary_logo.hedge import Growth, HedgeParams, Underlayer
 from topiary_logo.motif import MOTIF
 
@@ -43,6 +45,7 @@ def manicured(unit: float) -> Growth:
     """
     leaf = leaf_length(unit)
     return Growth(
+        swell=0.0,
         tuck=0.3 * leaf,
         twist=0.15,
         wander=0.0,
@@ -51,23 +54,42 @@ def manicured(unit: float) -> Growth:
         limit=0.2 * leaf,
         angle_jitter=math.radians(10),
         length_jitter=0.2,
+        shade_jitter=MOTIF.shade_jitter,
     )
 
 
 def overgrown(unit: float) -> Growth:
-    """Wandering twigs reaching out to the edge, with shoots beyond it.
+    """Wandering, twisting twigs reaching beyond the edge, many grown into
+    shoots, and patchier in colour, as a neglected hedge is.
 
-    The limit of a third of the hedge width keeps at least a third of every
-    corridor clear, even between two overgrown hedges.
+    The hedge itself swells by 0.15 of its width, within a total encroachment
+    of 0.45, keeping at least a tenth of every corridor clear, even between
+    two overgrown hedges.
     """
     leaf = leaf_length(unit)
     return Growth(
-        tuck=0.15 * leaf,
-        twist=0.7,
-        wander=0.35,
-        shoot_rate=0.3,
-        shoot_reach=0.6 * leaf,
-        limit=unit / 3,
-        angle_jitter=math.radians(25),
-        length_jitter=0.4,
+        swell=0.15 * unit,
+        tuck=-0.1 * leaf,
+        twist=0.9,
+        wander=0.5,
+        shoot_rate=0.5,
+        shoot_reach=0.9 * leaf,
+        limit=0.45 * unit,
+        angle_jitter=math.radians(35),
+        length_jitter=0.5,
+        shade_jitter=0.3,
     )
+
+
+STEEPNESS = 3
+"""How sharply the logo turns from overgrown to manicured around its middle."""
+
+
+def logo_bushiness(top_left: Vec, bottom_right: Vec) -> Bushiness:
+    """Overgrown at the top-left corner, manicured at the bottom-right, from
+    badly formatted code to well formatted.
+
+    Bushiness runs corner to corner, sharpened so that most of the logo is
+    clearly one or the other, with a quicker change in the middle.
+    """
+    return sharpen(corner_to_corner(top_left, bottom_right), STEEPNESS)

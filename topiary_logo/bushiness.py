@@ -7,7 +7,7 @@ field, by blending a manicured profile with an overgrown one.
 """
 
 from collections.abc import Callable
-from dataclasses import fields
+from dataclasses import dataclass, fields
 
 from topiary_logo.geometry import Vec
 from topiary_logo.hedge import Growth, GrowthField
@@ -19,15 +19,51 @@ def uniform(bushiness: float) -> Bushiness:
     return lambda _: bushiness
 
 
-def gradient(overgrown: Vec, manicured: Vec) -> Bushiness:
-    """Bushiness falling linearly from 1 at `overgrown` to 0 at `manicured`.
+@dataclass(frozen=True)
+class Linear:
+    """Bushiness falling linearly from 1 to 0 as `slope . (p - origin)` rises from 0 to 1.
 
-    Points are measured along the line between the two, so the bushiness is
-    constant across it, and holds at its extreme beyond either end.
+    It is constant along lines perpendicular to `slope`, and holds at its
+    extreme beyond either end.
     """
+
+    origin: Vec
+    slope: Vec
+
+    def __call__(self, p: Vec) -> float:
+        return 1 - min(max(self.slope.dot(p - self.origin), 0.0), 1.0)
+
+
+def gradient(overgrown: Vec, manicured: Vec) -> Linear:
+    """Bushiness falling from 1 at `overgrown` to 0 at `manicured`, along the line between them."""
     axis = manicured - overgrown
-    span = axis.dot(axis)
-    return lambda p: 1 - min(max((p - overgrown).dot(axis) / span, 0.0), 1.0)
+    return Linear(overgrown, axis * (1 / axis.dot(axis)))
+
+
+def corner_to_corner(overgrown: Vec, manicured: Vec) -> Linear:
+    """Bushiness falling from 1 at one corner of a rectangle to 0 at the opposite one.
+
+    Bushiness is constant parallel to the rectangle's other diagonal, so its
+    other two corners are both half bushy, however wide the rectangle.
+    """
+    span = manicured - overgrown
+    return Linear(overgrown, Vec(0.5 / span.x, 0.5 / span.y))
+
+
+def sharpen(field: Bushiness, steepness: float) -> Bushiness:
+    """Push bushiness towards whichever extreme is nearer, for a quicker change in the middle.
+
+    Bushiness 0, 0.5 and 1 stay put; a steepness of 1 changes nothing.
+    """
+    if steepness < 1:
+        raise ValueError("Steepness must be at least 1")
+    return lambda p: sharpened(field(p), steepness)
+
+
+def sharpened(bushiness: float, steepness: float) -> float:
+    b = min(max(bushiness, 0.0), 1.0)
+    rising, falling = b**steepness, (1 - b) ** steepness
+    return rising / (rising + falling)
 
 
 def blend(manicured: Growth, overgrown: Growth, bushiness: float) -> Growth:
