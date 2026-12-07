@@ -131,3 +131,40 @@ def inside_convex(p: Vec, polygon: tuple[Vec, ...]) -> bool:
 
 def _cross(o: Vec, a: Vec, b: Vec) -> float:
     return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+
+
+@dataclass(frozen=True, slots=True)
+class Vec3:
+    """A point or direction in space: for things drawn in projection, such as a flower."""
+
+    x: float
+    y: float
+    z: float
+
+    def __add__(self, other: "Vec3") -> "Vec3":
+        return Vec3(self.x + other.x, self.y + other.y, self.z + other.z)
+
+    def __sub__(self, other: "Vec3") -> "Vec3":
+        return Vec3(self.x - other.x, self.y - other.y, self.z - other.z)
+
+    def __mul__(self, k: float) -> "Vec3":
+        return Vec3(self.x * k, self.y * k, self.z * k)
+
+    __rmul__ = __mul__
+
+    def dot(self, other: "Vec3") -> float:
+        return self.x * other.x + self.y * other.y + self.z * other.z
+
+    def cross(self, other: "Vec3") -> "Vec3":
+        return Vec3(
+            self.y * other.z - self.z * other.y,
+            self.z * other.x - self.x * other.z,
+            self.x * other.y - self.y * other.x,
+        )
+
+    @property
+    def length(self) -> float:
+        return math.sqrt(self.dot(self))
+
+    def normalised(self) -> "Vec3":
+        return self * (1 / self.length)

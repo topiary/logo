@@ -47,24 +47,32 @@ class Stroke:
 class Rectangle:
     corner: Vec
     size: Vec
+    rounding: float = 0.0
+    """The radius of its corners."""
 
     def __post_init__(self) -> None:
         if self.size.x <= 0 or self.size.y <= 0:
             raise ValueError("A rectangle must have positive size")
+        if not 0 <= 2 * self.rounding <= min(self.size.x, self.size.y):
+            raise ValueError("A rectangle's rounding must fit within it")
 
     def signed_distance(self, p: Vec) -> float:
-        half = self.size * 0.5
-        centre = self.corner + half
+        # A rounded rectangle is a sharp one, shrunk by the rounding, then
+        # grown back by it.
+        half = self.size * 0.5 - Vec(self.rounding, self.rounding)
+        centre = self.corner + self.size * 0.5
         dx = abs(p.x - centre.x) - half.x
         dy = abs(p.y - centre.y) - half.y
-        return math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0)
+        return math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - self.rounding
 
     @property
     def bounds(self) -> tuple[Vec, Vec]:
         return self.corner, self.corner + self.size
 
     def shrunk(self, d: float) -> "Rectangle":
-        return Rectangle(self.corner + Vec(d, d), self.size - Vec(2 * d, 2 * d))
+        return Rectangle(
+            self.corner + Vec(d, d), self.size - Vec(2 * d, 2 * d), max(self.rounding - d, 0.0)
+        )
 
 
 @dataclass(frozen=True)
@@ -100,6 +108,32 @@ class Ellipse:
     def shrunk(self, d: float) -> "Ellipse":
         """Only approximately an inward offset, which suffices for a base fill."""
         return Ellipse(self.centre, self.radii - Vec(d, d))
+
+
+@dataclass(frozen=True)
+class Polygon:
+    """A region bounded by straight sides, such as a face of a cube."""
+
+    points: tuple[Vec, ...]
+
+    def __post_init__(self) -> None:
+        if len(self.points) < 3:
+            raise ValueError("A polygon needs at least three points")
+
+    def signed_distance(self, p: Vec) -> float:
+        return _polygon_signed_distance(self.points, p)
+
+    @property
+    def bounds(self) -> tuple[Vec, Vec]:
+        return _bounds(self.points)
+
+    def shrunk(self, d: float) -> "Polygon":
+        """Only approximately an inward offset: drawn towards its centroid,
+        which suffices for an underlayer."""
+        centroid = sum(self.points, Vec(0, 0)) * (1 / len(self.points))
+        extent = max((p - centroid).length for p in self.points)
+        k = max(1 - d / extent, 0.0)
+        return Polygon(tuple(centroid + (p - centroid) * k for p in self.points))
 
 
 @dataclass(frozen=True)
@@ -142,7 +176,7 @@ class Difference:
         return Difference(self.base.shrunk(d), self.cut.grown(d))
 
 
-type Region = Stroke | Rectangle | Ellipse | Union | Difference
+type Region = Stroke | Rectangle | Ellipse | Polygon | Union | Difference
 
 
 class Shape(Protocol):

@@ -1,13 +1,15 @@
 """Growing the logo: its letters clothed in hedge, then adorned."""
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from topiary_logo import nest, randomness, style
+from topiary_logo import flower, nest, randomness, style
 from topiary_logo.blossom import Blossom, bloom
-from topiary_logo.butterfly import Flight, fly
 from topiary_logo.bushiness import Bushiness, growth_field
-from topiary_logo.geometry import Vec
+from topiary_logo.butterfly import Flight, fly
+from topiary_logo.flower import Bloom
+from topiary_logo.geometry import Vec, Vec3
 from topiary_logo.hedge import Growth, Hedge, clothe
 from topiary_logo.leaves import Leaf
 from topiary_logo.logo import COLUMNS, ROWS, Letter, letters
@@ -48,7 +50,7 @@ class Logo:
     hedges: tuple[Hedge, ...]
     nest: nest.Nest
     over_nest: tuple[Leaf, ...]
-    blossoms: tuple[Blossom, ...]
+    blossoms: tuple[Bloom, ...]
     butterfly: Flight
 
 
@@ -64,7 +66,7 @@ def logo(unit: float, origin: Vec, seed: int) -> Logo:
     under, over = nest.nestle(hedges[0].leaves, the_nest, style.nest().overgrowth, seed)
     hedges = (replace(hedges[0], leaves=tuple(under)), *hedges[1:])
 
-    blossoms = bloom(shapes, style.TIDIEST, style.blossom(), unit, origin, seed)
+    blossoms = blooming(bloom(shapes, style.TIDIEST, style.blossom(), unit, origin, seed), seed)
 
     def at(cell: Vec) -> Vec:
         return origin + cell * unit
@@ -76,3 +78,20 @@ def logo(unit: float, origin: Vec, seed: int) -> Logo:
         style.flight(),
     )
     return Logo(hedges, the_nest, tuple(over), blossoms, butterfly)
+
+
+def blooming(blossoms: Sequence[Blossom], seed: int) -> tuple[Bloom, ...]:
+    """Each blossom modelled in space and seen from above, leaning a little
+    at random, as flowers on a hedge face this way and that."""
+    view = flower.from_above()
+    blooms = []
+    for k, b in enumerate(blossoms):
+        lean = 0.35 * randomness.unit(seed, "lean", k)
+        way = 2 * math.pi * randomness.unit(seed, "lean-way", k)
+        facing = Vec3(lean * math.cos(way), lean * math.sin(way), 1)
+        blooms.append(
+            flower.bloom(
+                Vec3(b.centre.x, b.centre.y, 0), facing, b.radius, b.openness, b.rotation, view
+            )
+        )
+    return tuple(blooms)

@@ -34,7 +34,8 @@ def stages() -> Cell:
     labels = "".join(
         svg.text(b.centre.x, HEIGHT / 2 + 75, f"openness {b.openness:g}") for b in placed
     )
-    return Cell("from bud to fully open", svg.blossoms(placed) + labels)
+    blooms = "".join(svg.bloom(b) for b in artwork.blooming(placed, SEED))
+    return Cell("from bud to fully open", blooms + labels)
 
 
 def folding() -> Cell:

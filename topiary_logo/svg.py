@@ -11,11 +11,11 @@ from collections.abc import Iterable, Sequence
 from xml.sax.saxutils import escape, quoteattr
 
 from topiary_logo.artwork import Logo
-from topiary_logo.blossom import Blossom
-from topiary_logo.brush import TOWARDS_LIGHT
 from topiary_logo.butterfly import Flight
 from topiary_logo.geometry import Branch, Vec
 from topiary_logo.hedge import Hedge
+from topiary_logo.flower import Bloom, Petal
+from topiary_logo.icons import Cube, CubeAvatar
 from topiary_logo.leaves import Leaf, LeafShape
 from topiary_logo.nest import Egg, Nest, Twig
 from topiary_logo.palette import (
@@ -42,7 +42,8 @@ from topiary_logo.palette import (
     WING_TIP,
     Palette,
 )
-from topiary_logo.regions import Difference, Ellipse, Rectangle, Region, Stroke, Union
+from topiary_logo.regions import Difference, Ellipse, Polygon, Rectangle, Region, Stroke, Union
+from topiary_logo.simplified import Bump
 
 
 def leaf_id(shape: LeafShape) -> str:
@@ -84,16 +85,19 @@ def region(r: Region, fill: str) -> str:
                 f'stroke-width="{2 * half_width:.2f}" stroke-linecap="round" '
                 'stroke-linejoin="round"/>'
             )
-        case Rectangle(corner, size):
+        case Rectangle(corner, size, rounding):
             return (
                 f'<rect x="{corner.x:.2f}" y="{corner.y:.2f}" '
-                f'width="{size.x:.2f}" height="{size.y:.2f}" fill="{fill}"/>'
+                f'width="{size.x:.2f}" height="{size.y:.2f}" rx="{rounding:.2f}" fill="{fill}"/>'
             )
         case Ellipse(centre, radii):
             return (
                 f'<ellipse cx="{centre.x:.2f}" cy="{centre.y:.2f}" '
                 f'rx="{radii.x:.2f}" ry="{radii.y:.2f}" fill="{fill}"/>'
             )
+        case Polygon(points):
+            outline = " ".join(f"{p.x:.2f},{p.y:.2f}" for p in points)
+            return f'<polygon points="{outline}" fill="{fill}"/>'
         case Union(parts):
             return "".join(region(part, fill) for part in parts)
         case Difference(base, cut):
@@ -117,26 +121,14 @@ def hedge(h: Hedge, palette: Palette) -> str:
     return fill + leaves(h.leaves, palette)
 
 
-# A cherry blossom petal, notched at its tip, from the flower's centre at the
-# origin to its rim at (1, 0).
-PETAL = "M0,0 C0.2,-0.25 0.7,-0.55 0.95,-0.25 L0.85,0 L0.95,0.25 C0.7,0.55 0.2,0.25 0,0 Z"
-
-
 def adornment_defs() -> str:
-    """Petals and the gradients giving the adornments depth, lit from the top-left.
+    """Gradients giving the adornments depth, lit from the top-left, and the
+    butterfly's shapes.
 
-    Petals are deeper pink at their base and paler at their tip, over
-    whatever colour their stage gives them. Eggs and blossom centres are
-    domes, lit at their top-left; the nest's cup is a hollow, so its far,
-    bottom-right wall catches the light.
+    Eggs and blossom centres are domes, lit at their top-left; the nest's
+    cup is a hollow, so its far, bottom-right wall catches the light.
     """
     return (
-        '<radialGradient id="petal-glow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1">'
-        f'<stop offset="0" stop-color="{BLOSSOM_BASE.hex}" stop-opacity="0.55"/>'
-        '<stop offset="0.5" stop-color="#fff" stop-opacity="0"/>'
-        '<stop offset="1" stop-color="#fff" stop-opacity="0.5"/></radialGradient>'
-        f'<g id="blossom-petal"><path d="{PETAL}" stroke="{BLOSSOM_EDGE.hex}" '
-        f'stroke-width="0.04"/><path d="{PETAL}" fill="url(#petal-glow)"/></g>'
         '<radialGradient id="blossom-centre" fx="0.35" fy="0.35">'
         f'<stop offset="0" stop-color="{BLOSSOM_CENTRE_LIGHT.hex}"/>'
         f'<stop offset="1" stop-color="{BLOSSOM_CENTRE.hex}"/></radialGradient>'
@@ -191,40 +183,6 @@ def _butterfly_defs() -> str:
     )
 
 
-def blossoms(placed: Sequence[Blossom]) -> str:
-    return "".join(_blossom(b) for b in placed)
-
-
-def _blossom(b: Blossom) -> str:
-    """A blossom at its stage: petals short, narrow and deep pink in bud,
-    long, broad and pale when open, when its centre and stamens show."""
-    o = b.openness
-    length, width = 0.45 + 0.55 * o, 0.55 + 0.45 * o
-
-    def petal(k: int) -> str:
-        # Petals facing away from the light are a little pinker.
-        lit = Vec.polar(b.rotation + math.radians(72 * k)).dot(TOWARDS_LIGHT)
-        fill = BLOSSOM.colour(o - 0.12 * (1 - lit) / 2).hex
-        return (
-            f'<use href="#blossom-petal" fill="{fill}" '
-            f'transform="rotate({72 * k}) scale({length:.3f} {width:.3f})"/>'
-        )
-
-    petals = "".join(petal(k) for k in range(5))
-    centre = f'<circle r="{0.2 * o:.3f}" fill="url(#blossom-centre)"/>' if o > 0.3 else ""
-    stamens = ""
-    if o > 0.6:
-        stamens = f'<g fill="{STAMEN.hex}" opacity="{(o - 0.6) / 0.4:.2f}">' + "".join(
-            f'<circle cx="{0.33 * math.cos(a):.3f}" cy="{0.33 * math.sin(a):.3f}" r="0.05"/>'
-            for a in (math.radians(45 * k + 22.5) for k in range(8))
-        ) + "</g>"
-    return (
-        f'<g transform="translate({b.centre.x:.2f} {b.centre.y:.2f}) '
-        f'rotate({math.degrees(b.rotation):.1f}) scale({b.radius:.2f})">'
-        f"{petals}{centre}{stamens}</g>"
-    )
-
-
 def nest(n: Nest) -> str:
     """The cup, its rim of twigs woven over it, its lining, then the eggs."""
     cup = (
@@ -272,21 +230,22 @@ def _egg(e: Egg) -> str:
     )
 
 
-def logo(art: Logo, palette: Palette) -> str:
+def logo(art: Logo, palette: Palette, animated: bool = True) -> str:
     return (
         "".join(hedge(h, palette) for h in art.hedges)
         + nest(art.nest)
         + leaves(art.over_nest, palette)
-        + blossoms(art.blossoms)
-        + butterfly(art.butterfly)
+        + "".join(bloom(b) for b in art.blossoms)
+        + butterfly(art.butterfly, animated)
     )
 
 
-def butterfly(f: Flight) -> str:
+def butterfly(f: Flight, animated: bool = True) -> str:
     """The butterfly at rest, wings open, animated with CSS where allowed.
 
     Its resting pose is in the elements' own transforms, so it shows
-    wherever animation is unavailable or reduced motion is preferred. CSS
+    wherever animation is unavailable or reduced motion is preferred, and
+    is all there is when not `animated`. CSS
     transforms on SVG elements turn and scale about the local origin, here
     the butterfly's resting place and the middle of its body.
     """
@@ -309,7 +268,7 @@ def butterfly(f: Flight) -> str:
         "</style>"
     )
     return (
-        style
+        (style if animated else "")
         + f'<g transform="translate({f.rest.x:.2f} {f.rest.y:.2f})">'
         + f'<g class="butterfly-flight" transform="rotate({rest_heading:.1f})">'
         + f'<g transform="scale({f.wingspan:.2f})">'
@@ -318,6 +277,97 @@ def butterfly(f: Flight) -> str:
         + "</g>"
         + '<use href="#butterfly-body"/>'
         + "</g></g></g>"
+    )
+
+
+def cube(c: Cube, palette: Palette) -> str:
+    """Each face in turn: its flat green, its texture, then its scalloped edge;
+    and a blossom lying on the top face."""
+    faces = "".join(
+        region(face.region, palette.colour(face.shade).hex)
+        + _bumps(face.texture, palette)
+        + _bumps(face.scallops, palette)
+        for face in c.faces
+    )
+    return faces + (bloom(c.blossom) if c.blossom else "")
+
+
+def cube_avatar(a: CubeAvatar, palette: Palette) -> str:
+    """The cube's dense core, then each face grown flat and laid onto the
+    cube, then its blossoms."""
+    core = "".join(region(face.core, palette.colour(face.core_shade).hex) for face in a.faces)
+    faces = ""
+    for face in a.faces:
+        if face.underlayer:
+            fill = palette.colour(face.underlayer.shade).hex
+            faces += (
+                f'<g transform="matrix({" ".join(f"{m:.4f}" for m in face.matrix)})">'
+                f"{region(face.underlayer.region, fill)}</g>"
+            )
+        faces += leaves(face.leaves, palette)
+    return core + faces + "".join(bloom(b) for b in a.blooms)
+
+
+def bloom(b: Bloom) -> str:
+    """A blossom modelled in space: where it sits darkened a little, its petals
+    from the back forwards, then its centre and rising stamens."""
+    centroid = sum(b.contact, Vec(0, 0)) * (1 / len(b.contact))
+    contact = "".join(
+        f'<polygon points="{_points([centroid + (p - centroid) * k for p in b.contact])}" '
+        'fill="#1a330b" opacity="0.12"/>'
+        for k in (1.0, 0.7)
+    )
+    petals = "".join(_petal(p, b.openness) for p in b.petals)
+    centre = f'<polygon points="{_points(b.centre)}" fill="url(#blossom-centre)"/>'
+    stamens = ""
+    if b.stamens:
+        width = 0.15 * (b.contact[0] - centroid).length / 6
+        stamens = "".join(
+            f'<line x1="{a.x:.2f}" y1="{a.y:.2f}" x2="{z.x:.2f}" y2="{z.y:.2f}" '
+            f'stroke="{BLOSSOM_EDGE.hex}" stroke-width="{width:.2f}" stroke-linecap="round"/>'
+            f'<circle cx="{z.x:.2f}" cy="{z.y:.2f}" r="{1.6 * width:.2f}" fill="{STAMEN.hex}"/>'
+            for a, z in b.stamens
+        )
+    return contact + petals + centre + stamens
+
+
+def _petal(p: Petal, openness: float) -> str:
+    """Paler where it faces the light, and deeper pink towards its base."""
+    fill = BLOSSOM.colour(openness * (0.65 + 0.35 * p.brightness)).hex
+    glow = "petal-" + hashlib.blake2b(repr(p.outline).encode(), digest_size=6).hexdigest()
+    width = 0.04 * (p.tip - p.base).length
+    return (
+        f'<linearGradient id="{glow}" gradientUnits="userSpaceOnUse" x1="{p.base.x:.2f}" '
+        f'y1="{p.base.y:.2f}" x2="{p.tip.x:.2f}" y2="{p.tip.y:.2f}">'
+        f'<stop offset="0" stop-color="{BLOSSOM_BASE.hex}" stop-opacity="0.6"/>'
+        f'<stop offset="0.55" stop-color="{BLOSSOM_BASE.hex}" stop-opacity="0"/></linearGradient>'
+        f'<path d="{_smooth(p.outline)}" fill="{fill}" stroke="{BLOSSOM_EDGE.hex}" '
+        f'stroke-width="{width:.2f}"/>'
+        f'<path d="{_smooth(p.outline)}" fill="url(#{glow})"/>'
+    )
+
+
+def _points(points: Sequence[Vec]) -> str:
+    return " ".join(f"{p.x:.2f},{p.y:.2f}" for p in points)
+
+
+def _smooth(points: Sequence[Vec]) -> str:
+    """A closed path through `points`, smoothed as a Catmull-Rom spline."""
+    n = len(points)
+    path = f"M{points[0].x:.2f},{points[0].y:.2f}"
+    for k in range(n):
+        p0, p1, p2, p3 = (points[(k + d) % n] for d in (-1, 0, 1, 2))
+        c1 = p1 + (p2 - p0) * (1 / 6)
+        c2 = p2 - (p3 - p1) * (1 / 6)
+        path += f" C{c1.x:.2f},{c1.y:.2f} {c2.x:.2f},{c2.y:.2f} {p2.x:.2f},{p2.y:.2f}"
+    return path + "Z"
+
+
+def _bumps(bumps: Sequence[Bump], palette: Palette) -> str:
+    return "".join(
+        f'<circle cx="{b.centre.x:.2f}" cy="{b.centre.y:.2f}" r="{b.radius:.2f}" '
+        f'fill="{palette.colour(b.shade).hex}"/>'
+        for b in bumps
     )
 
 
