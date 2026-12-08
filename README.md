@@ -80,7 +80,15 @@ judders; that is what the static version is for.
 The favicon is drawn simply, as leaves would be noise at its size: three faces in three
 shades, each with a scalloped edge and a texture of small bumps.
 
-All artwork is SVG. Raster exports, such as PNG or ICO, are made by hand in other tools.
+The artwork in this repository is SVG. Raster exports are built by the Nix flake (see
+below):
+
+| File | What it is |
+|---|---|
+| `favicon.ico`, `favicon-16.png`, `favicon-32.png`, `favicon-48.png` | The favicon at 16, 32 and 48 pixels; the ICO holds all three |
+| `apple-touch-icon.png` | The home-screen icon, at 180 pixels |
+| `avatar-ball.png`, `avatar-cube.png` | The avatars, at 512 pixels |
+| `topiary.png` | The logo, at rest, 1840 pixels wide, on a transparent background |
 
 ## Regenerating the artwork
 
@@ -100,6 +108,20 @@ uv run pytest
 Output is reproducible: all randomness is seeded, so the same code always produces
 byte-identical SVG. To change the artwork, change the code, regenerate, and review the
 difference. Growing the full logo takes about 20 seconds.
+
+### With Nix
+
+The flake builds the artwork in the Nix sandbox, along with its raster exports, rendered
+with [resvg](https://github.com/linebender/resvg) and, for the ICO, ImageMagick:
+
+```sh
+nix build .#svg      # the SVGs, as in artwork/
+nix build .#raster   # the PNG and ICO exports
+nix build            # both
+```
+
+The results are in `result/`. The rasters show the logo's butterfly at rest, as resvg
+does not run animation.
 
 ### Contact sheets
 
