@@ -9,7 +9,7 @@ name: Check artwork
 # leave unrelated PRs unmergeable.
 on:
   pull_request:
-    branches: main
+    branches: trunk
 
 jobs:
   artwork-up-to-date:

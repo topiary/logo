@@ -2,7 +2,7 @@ name: Trigger website build
 
 on:
   push:
-    branches: main
+    branches: trunk
     # The website builds the logo from the flake. Its output depends on the
     # generator, but the "Check artwork" workflow guarantees that artwork/
     # always matches the generator, so watching artwork/ rather than
