@@ -1,0 +1,20 @@
+name: Trigger website build
+
+on:
+  push:
+    # TODO Can we do better? Only trigger a website rebuild if the logo
+    # actually changes...
+    branches: main
+
+jobs:
+  trigger-www:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger website build
+        env:
+          GH_TOKEN: ${{ secrets.WWW_DISPATCH_PAT }}
+        run: |
+          gh api \
+            repos/topiary/www/dispatches \
+            -f event_type='dependency-update' \
