@@ -1,0 +1,31 @@
+name: Check artwork
+
+# The website build is only triggered when artwork/ (or the flake) changes,
+# which is sound only if artwork/ always matches what the generator produces.
+# This check enforces that on every PR.
+#
+# There is deliberately no paths filter: this is a required check, and a
+# workflow skipped by path filtering never reports a status, which would
+# leave unrelated PRs unmergeable.
+on:
+  pull_request:
+    branches: main
+
+jobs:
+  artwork-up-to-date:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+
+      # Output is byte-reproducible, so any difference means the artwork
+      # wasn't regenerated (or was edited by hand).
+      - name: Compare generated artwork with artwork/
+        run: |
+          nix build .#svg
+          if ! diff -r result/ artwork/; then
+            echo "::error::artwork/ is out of date: run 'python -m topiary_logo.build' and commit the result"
+            exit 1
+          fi

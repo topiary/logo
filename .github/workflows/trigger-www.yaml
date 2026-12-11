@@ -2,9 +2,16 @@ name: Trigger website build
 
 on:
   push:
-    # TODO Can we do better? Only trigger a website rebuild if the logo
-    # actually changes...
     branches: main
+    # The website builds the logo from the flake. Its output depends on the
+    # generator, but the "Check artwork" workflow guarantees that artwork/
+    # always matches the generator, so watching artwork/ rather than
+    # topiary_logo/ skips refactors that leave the output unchanged. The flake
+    # files cover the raster exports' recipe and their pinned tools.
+    paths:
+      - artwork/**
+      - flake.nix
+      - flake.lock
 
 jobs:
   trigger-www:
