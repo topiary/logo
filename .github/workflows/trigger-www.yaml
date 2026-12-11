@@ -1,0 +1,27 @@
+name: Trigger website build
+
+on:
+  push:
+    branches: trunk
+    # The website builds the logo from the flake. Its output depends on the
+    # generator, but the "Check artwork" workflow guarantees that artwork/
+    # always matches the generator, so watching artwork/ rather than
+    # topiary_logo/ skips refactors that leave the output unchanged. The flake
+    # files cover the raster exports' recipe and their pinned tools.
+    paths:
+      - artwork/**
+      - flake.nix
+      - flake.lock
+
+jobs:
+  trigger-www:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger website build
+        env:
+          GH_TOKEN: ${{ secrets.WWW_DISPATCH_PAT }}
+        run: |
+          gh api \
+            repos/topiary/www/dispatches \
+            -f event_type='dependency-update' \
